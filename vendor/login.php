@@ -1,0 +1,1 @@
+<?php $loginRole='vendor'; require __DIR__.'/../login.php';
