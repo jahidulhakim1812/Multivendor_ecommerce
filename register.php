@@ -1,127 +1,35 @@
 <?php
-require_once 'config.php';
-$error = '';
-$name = '';
-$email = '';
-$phone = '';
-$address = '';
-$shop = '';
-$role = 'customer';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    post_guard();
-    $name = trim($_POST['name'] ?? '');
-    $email = trim($_POST['email'] ?? '');
-    $pass = $_POST['password'] ?? '';
-    $role = ($_POST['role'] ?? '') === 'vendor' ? 'vendor' : 'customer';
-    $shop = trim($_POST['shop_name'] ?? '');
-    $phone = trim($_POST['phone'] ?? '');
-    $address = trim($_POST['address'] ?? '');
-
-    if ($name === '' || strlen($name) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100 || strlen($pass) < 6) {
-        $error = 'Enter a valid name and email. Password must be at least 6 characters.';
-    } elseif ($phone === '' || strlen($phone) > 30) {
-        $error = 'Enter a phone number of 30 characters or fewer.';
-    } elseif ($role === 'vendor' && ($shop === '' || strlen($shop) > 100 || $address === '')) {
-        $error = 'Vendors must provide a shop name and address.';
-    } else {
-        $stmt = $conn->prepare('SELECT id FROM users WHERE email = ?');
-        $stmt->bind_param('s', $email);
-        $stmt->execute();
-        if ($stmt->get_result()->num_rows > 0) {
-            $error = 'This email is already registered.';
-        } else {
-            $nidFront = null;
-            $nidBack = null;
-            $uploadedDocuments = [];
-            if ($role === 'vendor') {
-                try {
-                    $nidFront = upload_vendor_nid_document('nid_front');
-                    $uploadedDocuments[] = $nidFront;
-                    $nidBack = upload_vendor_nid_document('nid_back');
-                    $uploadedDocuments[] = $nidBack;
-                } catch (RuntimeException $exception) {
-                    foreach ($uploadedDocuments as $document) {
-                        remove_vendor_nid_document($document);
-                    }
-                    $error = $exception->getMessage();
-                }
-            }
-
-            if ($error === '') {
-                $hash = password_hash($pass, PASSWORD_DEFAULT);
-                $status = $role === 'vendor' ? 'pending' : 'approved';
-                $shopValue = $role === 'vendor' ? $shop : null;
-                $phoneValue = $phone !== '' ? $phone : null;
-                $addressValue = $address !== '' ? $address : null;
-                try {
-                    $stmt = $conn->prepare('INSERT INTO users (name, email, password, role, shop_name, status, phone, address, nid_front, nid_back) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-                    $stmt->bind_param('ssssssssss', $name, $email, $hash, $role, $shopValue, $status, $phoneValue, $addressValue, $nidFront, $nidBack);
-                    $stmt->execute();
-                } catch (mysqli_sql_exception $exception) {
-                    foreach ($uploadedDocuments as $document) {
-                        remove_vendor_nid_document($document);
-                    }
-                    error_log('Unable to create account: ' . $exception->getMessage());
-                    $error = 'Your account could not be created. Please check the details and try again.';
-                }
-
-                if ($error === '') {
-                    header('Location: ' . BASE . ($role === 'vendor' ? '/vendor/login.php' : '/login.php') . '?registered=' . $role);
-                    exit;
-                }
-            }
-        }
+require __DIR__ . '/includes/bootstrap.php';
+if (current_user('customer')) redirect('customer/account.php');
+$errors = []; $f = ['name' => '', 'email' => '', 'phone' => ''];
+$next = input('next');
+if (is_post()) {
+    foreach ($f as $k => $_) $f[$k] = trim((string)($_POST[$k] ?? ''));
+    $f['email'] = strtolower($f['email']); $pw = (string)($_POST['password'] ?? '');
+    if ($f['name'] === '') $errors[] = 'Enter your name.';
+    if (!valid_email($f['email'])) $errors[] = 'Enter a valid email address.';
+    elseif (val('SELECT id FROM users WHERE email = ?', [$f['email']])) $errors[] = 'An account with this email already exists. Try signing in.';
+    if ($f['phone'] !== '' && !valid_phone($f['phone'])) $errors[] = 'Enter a valid phone number.';
+    if ($e = strong_password($pw)) $errors[] = $e;
+    if ($pw !== ($_POST['password2'] ?? '')) $errors[] = 'Passwords do not match.';
+    if (!$errors) {
+        $id = insert('users', ['role' => 'customer', 'name' => $f['name'], 'email' => $f['email'], 'phone' => $f['phone'] ?: null, 'password_hash' => password_hash($pw, PASSWORD_DEFAULT)]);
+        login_session('customer', $id);
+        send_mail($f['email'], 'Welcome to ' . site_name(), email_html('Welcome, ' . explode(' ', $f['name'])[0] . '!', '<p>Your account is ready. Start exploring thousands of products from verified sellers.</p>', 'Start shopping', abs_url('')));
+        flash('success', 'Account created. Welcome!');
+        $n = ($next !== '' && $next[0] !== '/' && strpos($next, ':') === false) ? $next : 'customer/account.php';
+        redirect($n);
     }
 }
-include 'includes/header.php';
+store_header('Create account');
 ?>
-<form class="box" method="post" enctype="multipart/form-data">
-  <?= csrf_field() ?>
-  <h2>Create Account</h2>
-  <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
-  <label for="register-name">Full Name</label>
-  <input id="register-name" name="name" maxlength="100" autocomplete="name" value="<?= e($name) ?>" required>
-  <label for="register-email">Email</label>
-  <input id="register-email" type="email" name="email" maxlength="100" autocomplete="email" value="<?= e($email) ?>" required>
-  <label for="register-password">Password</label>
-  <input id="register-password" type="password" name="password" minlength="6" autocomplete="new-password" required>
-  <label for="register-phone">Phone <span class="muted">(required)</span></label>
-  <input id="register-phone" type="tel" name="phone" maxlength="30" autocomplete="tel" value="<?= e($phone) ?>" required>
-  <label for="register-address">Address <span class="muted">(optional for customers; required for vendors)</span></label>
-  <textarea id="register-address" name="address" rows="3" autocomplete="street-address"><?= e($address) ?></textarea>
-  <label for="register-role">Register as</label>
-  <select name="role" id="register-role">
-    <option value="customer" <?= $role === 'customer' ? 'selected' : '' ?>>Customer</option>
-    <option value="vendor" <?= $role === 'vendor' ? 'selected' : '' ?>>Vendor (seller)</option>
-  </select>
-  <div id="vendor-fields">
-    <h3>Vendor details</h3>
-    <p class="muted">Required for vendor accounts. Upload clear images or PDF scans of both sides of your NID. Documents are stored privately and can only be opened by an admin.</p>
-    <label for="register-shop">Shop Name</label>
-    <input id="register-shop" name="shop_name" maxlength="100" value="<?= e($shop) ?>">
-    <label for="nid-front">NID front side (JPG, PNG, WebP, or PDF; max 5 MB)</label>
-    <input id="nid-front" type="file" name="nid_front" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
-    <label for="nid-back">NID back side (JPG, PNG, WebP, or PDF; max 5 MB)</label>
-    <input id="nid-back" type="file" name="nid_back" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf">
-  </div>
-  <br><button class="btn" type="submit">Register</button>
-</form>
-<script>
-var registrationRole = document.getElementById('register-role');
-var vendorFields = document.getElementById('vendor-fields');
-var vendorRequiredFields = [
-  document.getElementById('register-address'),
-  document.getElementById('register-shop'),
-  document.getElementById('nid-front'),
-  document.getElementById('nid-back')
-];
-function updateVendorFields() {
-  var isVendor = registrationRole.value === 'vendor';
-  vendorFields.hidden = !isVendor;
-  vendorRequiredFields.forEach(function (field) { field.required = isVendor; });
-}
-registrationRole.addEventListener('change', updateVendorFields);
-updateVendorFields();
-</script>
-<?php include 'includes/footer.php'; ?>
+<div class="container"><div class="auth-card"><h1 class="h4 mb-1">Create your account</h1><p class="text-muted mb-4">Shop faster and track every order.</p>
+<?php if ($errors): ?><div class="alert alert-danger py-2"><ul class="mb-0 ps-3"><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="next" value="<?= e($next) ?>">
+  <div class="mb-3"><label class="form-label">Full name</label><input class="form-control" name="name" value="<?= e($f['name']) ?>" required></div>
+  <div class="mb-3"><label class="form-label">Email</label><input type="email" class="form-control" name="email" value="<?= e($f['email']) ?>" required></div>
+  <div class="mb-3"><label class="form-label">Phone <span class="text-muted">(optional)</span></label><input class="form-control" name="phone" value="<?= e($f['phone']) ?>"></div>
+  <div class="row"><div class="col-6 mb-3"><label class="form-label">Password</label><input type="password" class="form-control" name="password" minlength="8" required></div><div class="col-6 mb-3"><label class="form-label">Confirm</label><input type="password" class="form-control" name="password2" required></div></div>
+  <button class="btn btn-primary w-100 py-2">Create account</button></form>
+<hr><div class="text-center small">Already registered? <a class="fw-semibold" href="<?= url('login.php') ?>">Sign in</a></div></div></div>
+<?php store_footer();

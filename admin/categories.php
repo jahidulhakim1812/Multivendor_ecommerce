@@ -1,118 +1,43 @@
 <?php
-require_once '../config.php';
+require dirname(__DIR__) . '/includes/bootstrap.php';
 require_role('admin');
-
-$error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verify_csrf_token()) {
-        $error = 'Your session expired. Reload the page and try again.';
-    } else {
-        $action = $_POST['action'] ?? '';
-        $id = (int)($_POST['id'] ?? 0);
-        $name = trim($_POST['name'] ?? '');
-
-        if (!in_array($action, ['add_category', 'update_category'], true)
-            || ($action === 'update_category' && $id < 1)) {
-            $error = 'The category request is invalid.';
-        } elseif (!preg_match('/^.{1,80}$/us', $name)) {
-            $error = 'Enter a category name of 1 to 80 characters.';
-        } else {
-            $duplicate = $conn->prepare('SELECT id FROM categories WHERE name = ? AND id <> ? LIMIT 1');
-            $duplicate->bind_param('si', $name, $id);
-            $duplicate->execute();
-            if ($duplicate->get_result()->fetch_assoc()) {
-                $error = 'A category with that name already exists.';
-            } else {
-                try {
-                    if ($action === 'add_category') {
-                        $image = upload_managed_image('image', 'category_');
-                        if (!$image) {
-                            throw new RuntimeException('Please choose a category image.');
-                        }
-                        $stmt = $conn->prepare('INSERT INTO categories (name, image) VALUES (?, ?)');
-                        $stmt->bind_param('ss', $name, $image);
-                    } else {
-                        $current = $conn->prepare('SELECT image FROM categories WHERE id = ?');
-                        $current->bind_param('i', $id);
-                        $current->execute();
-                        $category = $current->get_result()->fetch_assoc();
-                        if (!$category) {
-                            throw new RuntimeException('That category no longer exists.');
-                        }
-                        $image = upload_managed_image('image', 'category_') ?: $category['image'];
-                        $stmt = $conn->prepare('UPDATE categories SET name = ?, image = ? WHERE id = ?');
-                        $stmt->bind_param('ssi', $name, $image, $id);
-                    }
-                    $stmt->execute();
-                    header('Location: categories.php?saved=1');
-                    exit;
-                } catch (RuntimeException $exception) {
-                    $error = $exception->getMessage();
-                }
-            }
+$edit = ($_GET['edit'] ?? '') !== '' ? one('SELECT * FROM categories WHERE id = ?', [(int)$_GET['edit']]) : null;
+if (is_post()) {
+    $act = $_POST['action'] ?? ''; $id = (int)($_POST['id'] ?? 0);
+    try {
+        if ($act === 'save') {
+            $name = trim($_POST['name'] ?? ''); if ($name === '') throw new RuntimeException('Category name is required.');
+            $parent = ((int)($_POST['parent_id'] ?? 0)) ?: null; if ($parent === $id) $parent = null;
+            $cur = $id ? one('SELECT * FROM categories WHERE id = ?', [$id]) : null;
+            $img = save_upload($_FILES['image'] ?? ['error' => UPLOAD_ERR_NO_FILE]);
+            $data = ['name' => $name, 'parent_id' => $parent, 'icon' => icon_ok(trim($_POST['icon'] ?? ''), 'bi-tag'), 'color' => hex_ok($_POST['color'] ?? ''), 'sort_order' => (int)($_POST['sort_order'] ?? 0), 'active' => !empty($_POST['active']) ? 1 : 0];
+            if ($img) { $data['image'] = $img; if ($cur) delete_upload($cur['image']); }
+            if ($cur) { update('categories', $data, 'id = ?', [$id]); } else { $data['slug'] = unique_slug('categories', $name); insert('categories', $data); }
+            flash('success', 'Category saved.');
+        } elseif ($act === 'delete') {
+            if (val('SELECT COUNT(*) FROM products WHERE category_id = ?', [$id]) || val('SELECT COUNT(*) FROM categories WHERE parent_id = ?', [$id])) throw new RuntimeException('This category has products or sub-categories. Move them first, or just deactivate the category.');
+            $c = one('SELECT image FROM categories WHERE id = ?', [$id]); if ($c) delete_upload($c['image']); q('DELETE FROM categories WHERE id = ?', [$id]); flash('success', 'Category deleted.');
         }
-    }
+    } catch (RuntimeException $ex) { flash('error', e($ex->getMessage())); }
+    redirect('admin/categories.php');
 }
-
-$categories = $conn->query('SELECT id, name, image FROM categories ORDER BY name');
-include '../includes/header.php';
+$cats = all('SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) pc, par.name parent_name FROM categories c LEFT JOIN categories par ON par.id = c.parent_id ORDER BY COALESCE(c.parent_id, c.id), c.parent_id IS NOT NULL, c.sort_order, c.name');
+$tops = all('SELECT id, name FROM categories WHERE parent_id IS NULL ORDER BY name');
+$e = $edit ?: ['id' => 0, 'name' => '', 'parent_id' => null, 'icon' => 'bi-tag', 'color' => '#2563eb', 'sort_order' => 0, 'active' => 1, 'image' => null];
+panel_header('admin', 'Categories', 'categories');
 ?>
-<main class="admin-page">
-<div class="admin-page-header">
-  <div>
-    <span class="admin-eyebrow">STOREFRONT CONTENT</span>
-    <h1>Categories</h1>
-    <p>Add and maintain the categories and images displayed on your homepage.</p>
-  </div>
-  <a class="admin-back-link" href="dashboard.php">← Back to overview</a>
-</div>
-<?php if (isset($_GET['saved'])): ?><div class="alert success">Category saved.</div><?php endif; ?>
-<?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
-
-<form class="box admin-form" method="post" enctype="multipart/form-data">
-  <div class="admin-card-heading"><div><span class="admin-eyebrow">NEW CATEGORY</span><h2>Add a category</h2></div></div>
-  <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-  <input type="hidden" name="action" value="add_category">
-  <label for="new-category-name">Category name</label>
-  <input id="new-category-name" name="name" maxlength="80" required>
-  <label for="new-category-image">Category image (JPG, PNG, GIF or WebP; max 5 MB)</label>
-  <input id="new-category-image" type="file" name="image" accept=".jpg,.jpeg,.png,.gif,.webp" required>
-  <button class="btn" type="submit">Add Category</button>
-</form>
-
-<div class="admin-section-heading admin-section-title">
-  <div><span class="admin-eyebrow">HOMEPAGE TAXONOMY</span><h2>Existing categories</h2></div>
-  <span class="admin-section-count"><?= $categories->num_rows ?> categories</span>
-</div>
-<div class="admin-table-wrap">
-  <table class="admin-data-table admin-category-table">
-    <thead><tr><th>Image</th><th>Category</th><th>Replace image</th><th>Action</th></tr></thead>
-    <tbody>
-    <?php if ($categories->num_rows === 0): ?>
-    <tr><td colspan="4" class="admin-empty-cell">No categories have been created yet.</td></tr>
-    <?php endif; ?>
-    <?php while ($category = $categories->fetch_assoc()): ?>
-    <tr>
-      <td colspan="4">
-        <form class="admin-category-edit" method="post" enctype="multipart/form-data">
-          <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-          <input type="hidden" name="action" value="update_category">
-          <input type="hidden" name="id" value="<?= (int)$category['id'] ?>">
-          <?php if ($category['image']): ?>
-            <img class="admin-image-preview" src="<?= BASE ?>/uploads/<?= rawurlencode($category['image']) ?>" alt="<?= e($category['name']) ?>">
-          <?php else: ?>
-            <span class="muted">No image</span>
-          <?php endif; ?>
-          <label class="sr-only" for="category-name-<?= (int)$category['id'] ?>">Category name</label>
-          <input id="category-name-<?= (int)$category['id'] ?>" name="name" value="<?= e($category['name']) ?>" maxlength="80" required>
-          <input type="file" name="image" accept=".jpg,.jpeg,.png,.gif,.webp" aria-label="Replace category image">
-          <button class="btn" type="submit">Save</button>
-        </form>
-      </td>
-    </tr>
-    <?php endwhile; ?>
-    </tbody>
-  </table>
-</div>
-</main>
-<?php include '../includes/footer.php'; ?>
+<div class="row g-3"><div class="col-lg-4"><div class="card-box"><h5><?= $edit ? 'Edit category' : 'Add category' ?></h5>
+<form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="save"><input type="hidden" name="id" value="<?= (int)$e['id'] ?>">
+  <label class="form-label">Name</label><input class="form-control mb-3" name="name" value="<?= e($e['name']) ?>" required>
+  <label class="form-label">Parent category</label><select class="form-select mb-3" name="parent_id"><option value="0">— top level —</option><?php foreach ($tops as $t): if ($t['id'] != $e['id']): ?><option value="<?= $t['id'] ?>" <?= $e['parent_id'] == $t['id'] ? 'selected' : '' ?>><?= e($t['name']) ?></option><?php endif; endforeach; ?></select>
+  <div class="row"><div class="col-8"><label class="form-label">Icon <a href="https://icons.getbootstrap.com/" target="_blank" class="small">(browse)</a></label><div class="input-group mb-3"><span class="input-group-text"><i class="bi <?= e($e['icon']) ?>" id="icoPrev"></i></span><input class="form-control" name="icon" value="<?= e($e['icon']) ?>" placeholder="bi-phone" oninput="document.getElementById('icoPrev').className='bi '+this.value"></div></div>
+  <div class="col-4"><label class="form-label">Colour</label><input type="color" class="form-control form-control-color mb-3" name="color" value="<?= e($e['color']) ?>"></div></div>
+  <label class="form-label">Image <span class="text-muted">(optional, replaces icon)</span></label><input type="file" class="form-control mb-3" name="image" accept="image/*">
+  <?php if ($e['image']): ?><img src="<?= e(upload_url($e['image'])) ?>" class="preview-img mb-3" alt=""><?php endif; ?>
+  <label class="form-label">Sort order</label><input type="number" class="form-control mb-3" name="sort_order" value="<?= (int)$e['sort_order'] ?>">
+  <div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="active" id="act" value="1" <?= $e['active'] ? 'checked' : '' ?>><label class="form-check-label" for="act">Visible on the shop</label></div>
+  <button class="btn btn-primary"><?= $edit ? 'Update' : 'Add category' ?></button> <?php if ($edit): ?><a class="btn btn-outline-secondary" href="<?= url('admin/categories.php') ?>">Cancel</a><?php endif; ?></form></div></div>
+<div class="col-lg-8"><div class="card-box p-0"><div class="table-responsive"><table class="table tbl align-middle mb-0"><thead><tr><th>Category</th><th>Products</th><th>Status</th><th></th></tr></thead><tbody>
+<?php foreach ($cats as $c): ?><tr><td><span class="<?= $c['parent_id'] ? 'ms-4' : '' ?>"><i class="bi <?= e($c['icon']) ?> me-2" style="color:<?= e(hex_ok($c['color'])) ?>"></i><b><?= e($c['name']) ?></b></span><?= $c['parent_name'] ? ' <small class="text-muted">in ' . e($c['parent_name']) . '</small>' : '' ?></td><td><?= (int)$c['pc'] ?></td><td><?= badge($c['active'] ? 'active' : 'hidden') ?></td>
+<td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-primary" href="?edit=<?= $c['id'] ?>">Edit</a> <form method="post" class="d-inline" data-confirm="Delete this category?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $c['id'] ?>"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td></tr><?php endforeach; ?></tbody></table></div></div></div></div>
+<?php panel_footer();

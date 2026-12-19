@@ -1,3 +1,10 @@
-<?php require 'config.php';require_role('customer');$uid=(int)$_SESSION['user']['id'];
-if($_SERVER['REQUEST_METHOD']==='POST'){post_guard();$id=(int)($_POST['id']??0);if(isset($_POST['remove']))db('DELETE FROM wishlists WHERE customer_id=? AND product_id=?','ii',$uid,$id);else db("INSERT IGNORE INTO wishlists SELECT ?,p.id FROM products p JOIN users u ON u.id=p.vendor_id WHERE p.id=? AND p.active=1 AND u.status='approved'",'ii',$uid,$id);header('Location: wishlist.php');exit;}
-include 'includes/header.php';?><main class="admin-page"><h1>Saved products</h1><div class="admin-table-wrap"><table class="admin-data-table"><tr><th>Product</th><th>Price</th><th>Action</th></tr><?php $r=db("SELECT p.* FROM wishlists w JOIN products p ON p.id=w.product_id JOIN users u ON u.id=p.vendor_id WHERE w.customer_id=? AND p.active=1 AND u.status='approved'",'i',$uid)->get_result();while($v=$r->fetch_assoc()):?><tr><td><a href="product.php?id=<?= $v['id'] ?>"><?= e($v['name']) ?></a></td><td><?= taka($v['is_flash_sale']&&$v['sale_price']?$v['sale_price']:$v['price']) ?></td><td><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $v['id'] ?>"><button class="btn" name="remove">Remove</button></form></td></tr><?php endwhile;?></table></div></main><?php include 'includes/footer.php';?>
+<?php
+require __DIR__ . '/includes/bootstrap.php';
+$u = require_role('customer');
+$items = all(PRODUCT_SELECT . ' JOIN wishlists w ON w.product_id = p.id WHERE w.user_id = ? AND ' . VISIBLE . ' ORDER BY w.created_at DESC', [$u['id']]);
+store_header('Wishlist');
+?>
+<div class="container"><div class="crumbs"><a href="<?= url() ?>">Home</a> / Wishlist</div><h1 class="h4 mb-3">My wishlist</h1>
+<?php if ($items): ?><div class="grid-shop"><?php foreach ($items as $p) echo str_replace('data-wish=', 'data-remove="1" data-wish=', product_card($p)); ?></div>
+<?php else: ?><div class="box empty"><i class="bi bi-heart"></i><h5>Your wishlist is empty</h5><p>Tap the heart on any product to save it here.</p><a class="btn btn-primary" href="<?= url('shop.php') ?>">Browse products</a></div><?php endif; ?></div>
+<?php store_footer();

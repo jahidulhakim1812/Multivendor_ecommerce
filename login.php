@@ -1,51 +1,22 @@
 <?php
-require_once __DIR__.'/config.php';
-$error = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    post_guard();
-    $stmt = $conn->prepare("SELECT * FROM users WHERE email = ?");
-    $stmt->bind_param('s', $_POST['email']);
-    $stmt->execute();
-    $u = $stmt->get_result()->fetch_assoc();
-
-    if (!$u || $u['role'] !== ($loginRole ?? 'customer') || !password_verify($_POST['password'], $u['password'])) {
-        $error = 'Wrong email or password.';
-    } elseif ($u['status'] !== 'approved') {
-        $error = 'Your vendor account is waiting for admin approval.';
-    } else {
-        $returnToCheckout = $u['role'] === 'customer' && ($_POST['return'] ?? '') === 'checkout' && !empty($_SESSION['cart']);
-        session_regenerate_id(true);
-        if ($u['role'] !== 'customer') {
-            $_SESSION['cart'] = [];
-        }
-        $_SESSION['user'] = ['id' => $u['id'], 'name' => $u['name'], 'role' => $u['role']];
-        if ($u['role'] === 'admin')       header('Location: '.BASE.'/admin/dashboard.php');
-        elseif ($u['role'] === 'vendor')  header('Location: '.BASE.'/vendor/dashboard.php');
-        elseif ($returnToCheckout)        header('Location: '.BASE.'/checkout.php');
-        else                              header('Location: '.BASE.'/index.php');
-        exit;
-    }
+require __DIR__ . '/includes/bootstrap.php';
+function safe_next(string $n): string { return ($n !== '' && $n[0] !== '/' && !preg_match('#^[a-z]+:#i', $n) && strpos($n, '//') === false) ? $n : (strpos($n, BASE . '/') === 0 ? substr($n, strlen(BASE) + 1) : 'customer/account.php'); }
+$next = safe_next(input('next'));
+if (current_user('customer')) redirect($next);
+$err = '';
+if (is_post()) {
+    [$ok, $err] = attempt_login('customer', $_POST['email'] ?? '', $_POST['password'] ?? '');
+    if ($ok) redirect($next);
 }
-$returnToCheckout = ($_GET['return'] ?? '') === 'checkout';
-include __DIR__.'/includes/header.php';
+store_header('Sign in');
 ?>
-<form class="box" method="post"><?= csrf_field() ?>
-  <?php if ($returnToCheckout): ?><input type="hidden" name="return" value="checkout"><?php endif; ?>
-  <h2><?= e(ucfirst($loginRole ?? "customer")) ?> Login</h2>
-  <?php if (isset($_GET['registered'])): ?>
-    <div class="alert success">
-      Account created!
-      <?= $_GET['registered'] === 'vendor' ? 'Please wait for admin approval before logging in.' : 'You can log in now.' ?>
-    </div>
-  <?php endif; ?>
-    <?php if (isset($_GET['approval']) && $_GET['approval'] === 'pending'): ?>
-      <div class="alert error">Your vendor account is waiting for super-admin approval.</div>
-    <?php endif; ?>
-  <?php if ($error): ?><div class="alert error"><?= e($error) ?></div><?php endif; ?>
-  <label>Email</label><input type="email" name="email" required>
-  <label>Password</label><input type="password" name="password" required>
-  <br><button class="btn">Login</button>
-  <p class="muted"><a href="<?= BASE ?>/vendor/login.php">Vendor login</a> · <a href="<?= BASE ?>/admin/login.php">Super admin login</a><br>No account? <a href="<?= BASE ?>/register.php">Register here</a></p>
-</form>
-<?php include __DIR__.'/includes/footer.php'; ?>
+<div class="container"><div class="auth-card"><h1 class="h4 mb-1">Welcome back</h1><p class="text-muted mb-4">Sign in to track orders and manage your wishlist.</p>
+<?php if ($err): ?><div class="alert alert-danger py-2"><?= $err ?></div><?php endif; ?>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="next" value="<?= e($next) ?>">
+  <div class="mb-3"><label class="form-label">Email</label><input type="email" class="form-control" name="email" value="<?= e($_POST['email'] ?? '') ?>" required autofocus></div>
+  <div class="mb-2"><label class="form-label">Password</label><input type="password" class="form-control" name="password" required></div>
+  <div class="text-end mb-3"><a class="small" href="<?= url('forgot-password.php') ?>">Forgot password?</a></div>
+  <button class="btn btn-primary w-100 py-2">Sign in</button></form>
+<hr><div class="text-center small">New here? <a href="<?= url('register.php?next=' . urlencode($next)) ?>" class="fw-semibold">Create an account</a></div>
+<div class="text-center small mt-2 text-muted">Selling on <?= e(site_name()) ?>? <a href="<?= url('vendor/login.php') ?>">Seller login</a></div></div></div>
+<?php store_footer();
