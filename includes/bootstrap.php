@@ -43,3 +43,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !defined('NO_CSRF')) {
         exit('Your session expired. Go back, reload the page and try again.');
     }
 }
+
+$currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
+if ($currentScript !== 'force-password-reset.php' && !empty($_SESSION['uid'])) {
+    foreach (['admin', 'vendor', 'customer'] as $role) {
+        $userId = (int)($_SESSION['uid'][$role] ?? 0);
+        if (!$userId) continue;
+        $mustReset = val("SELECT password_reset_required FROM users WHERE id = ? AND role = ? AND status = 'active'", [$userId, $role]);
+        if (!$mustReset) continue;
+
+        unset($_SESSION['uid']);
+        session_regenerate_id(true);
+        $_SESSION['password_reset_user'] = $userId;
+        $_SESSION['password_reset_role'] = $role;
+        if (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])) {
+            http_response_code(401);
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => false, 'password_reset' => true, 'message' => 'Update your password to continue.']);
+            exit;
+        }
+        redirect('force-password-reset.php');
+    }
+}

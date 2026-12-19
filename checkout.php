@@ -28,7 +28,7 @@ store_header('Checkout');
 ?>
 <div class="container"><div class="crumbs"><a href="<?= url() ?>">Home</a> / <a href="<?= url('cart.php') ?>">Cart</a> / Checkout</div><h1 class="h4 mb-3">Checkout</h1>
 <?php if ($errors): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $er): ?><li><?= e($er) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
-<?php if (!$cu): ?><div class="alert alert-info py-2">Have an account? <a href="<?= url('login.php?next=checkout.php') ?>" class="fw-semibold">Sign in</a> to track orders and use your wishlist. Guest checkout is fine too.</div><?php endif; ?>
+<?php if (!$cu): ?><div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2"><div><b>No registration required.</b> Enter your delivery details and place the order as a guest.</div><div><a href="<?= url('login.php?next=checkout.php') ?>" class="btn btn-sm btn-outline-primary">Sign in</a> <a href="<?= url('register.php?role=customer&next=checkout.php') ?>" class="btn btn-sm btn-primary">Create account</a></div></div><?php endif; ?>
 <form method="post" class="row g-3" id="coForm"><?= csrf_field() ?>
 <div class="col-lg-7"><div class="box mb-3"><h5 class="mb-3">Delivery details</h5><div class="row g-3">
   <div class="col-md-6"><label class="form-label">Full name</label><input class="form-control" name="name" value="<?= e($f['name']) ?>" required></div>
@@ -50,7 +50,7 @@ store_header('Checkout');
   <div class="d-flex justify-content-between"><span>Shipping</span><b id="shipAmt"><?= $t['shipping'] > 0 ? e(money($t['shipping'])) : 'Free' ?></b></div>
   <hr><div class="d-flex justify-content-between fs-5"><b>Total</b><b class="text-primary" id="totAmt"><?= e(money($t['total'])) ?></b></div>
   <button class="btn btn-primary w-100 mt-3 py-2" type="submit"><i class="bi bi-bag-check me-1"></i> Place order</button>
-  <div class="small text-muted text-center mt-2">Your order is split automatically between the sellers.</div></div></div></form></div>
+  <div class="small text-muted text-center mt-2">Your order is split automatically between the sellers. Payment is confirmed manually after funds are received.</div></div></div></form></div>
 <script>
 (function(){
   var ship={inside:<?= json_encode(shipping_fee('inside')) ?>,outside:<?= json_encode(shipping_fee('outside')) ?>},free=<?= json_encode((float)setting('free_shipping_over', 0)) ?>,sub=<?= json_encode((float)$t['subtotal']) ?>,disc=<?= json_encode((float)$t['discount']) ?>,cur=<?= json_encode(setting('currency_symbol', '৳')) ?>;

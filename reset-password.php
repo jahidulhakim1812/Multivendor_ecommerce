@@ -6,7 +6,7 @@ if ($t && is_post()) {
     if ($e = strong_password($pw)) $err = $e;
     elseif ($pw !== ($_POST['password2'] ?? '')) $err = 'Passwords do not match.';
     else {
-        update('users', ['password_hash' => password_hash($pw, PASSWORD_DEFAULT)], 'id = ?', [$t['user_id']]);
+        update('users', ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'password_reset_required' => 0], 'id = ?', [$t['user_id']]);
         update('password_tokens', ['used_at' => now()], 'id = ?', [$t['id']]);
         log_activity('password_set', $t['purpose'], (int)$t['user_id'], $t['role']);
         $done = true;

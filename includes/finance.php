@@ -20,10 +20,11 @@ function vendor_pnl(int $vid, string $from, string $to): array {
     return $r;
 }
 function vendor_balance(int $vid): array {
-    $earned = (float)val("SELECT COALESCE(SUM(vendor_earning),0) FROM order_items WHERE vendor_id = ? AND status = 'delivered'", [$vid]);
+    $earned = (float)val("SELECT COALESCE(SUM(oi.vendor_earning),0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.vendor_id = ? AND oi.status = 'delivered' AND o.payment_status = 'paid'", [$vid]);
+    $awaiting = (float)val("SELECT COALESCE(SUM(oi.vendor_earning),0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.vendor_id = ? AND oi.status = 'delivered' AND o.payment_status = 'unpaid'", [$vid]);
     $paid = (float)val("SELECT COALESCE(SUM(amount),0) FROM payouts WHERE vendor_id = ? AND status = 'paid'", [$vid]);
     $req = (float)val("SELECT COALESCE(SUM(amount),0) FROM payouts WHERE vendor_id = ? AND status = 'requested'", [$vid]);
-    return ['earned' => $earned, 'paid' => $paid, 'requested' => $req, 'available' => max(0, $earned - $paid - $req)];
+    return ['earned' => $earned, 'awaiting_payment' => $awaiting, 'paid' => $paid, 'requested' => $req, 'available' => max(0, $earned - $paid - $req)];
 }
 /** Daily series between two dates for charts: [labels, revenue, profit] */
 function vendor_daily(int $vid, string $from, string $to): array {

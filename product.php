@@ -50,7 +50,7 @@ store_header($p['name']);
         <button class="btn btn-primary px-4" data-add="<?= (int)$p['id'] ?>" data-qty="#qtyIn"><i class="bi bi-cart-plus me-1"></i> Add to cart</button>
         <button class="btn btn-accent px-4" data-add="<?= (int)$p['id'] ?>" data-qty="#qtyIn" data-buy="1">Buy now</button>
       </div><?php endif; ?>
-      <div class="d-flex gap-3 small"><button class="btn btn-link p-0 <?= $wish ? 'on' : '' ?>" data-wish="<?= (int)$p['id'] ?>"><i class="bi bi-heart<?= $wish ? '-fill' : '' ?>"></i> Wishlist</button><button class="btn btn-link p-0" data-compare="<?= (int)$p['id'] ?>"><i class="bi bi-arrow-left-right"></i> Compare</button></div>
+      <div class="d-flex gap-3 small"><button class="btn btn-link p-0 <?= $wish ? 'on' : '' ?>" data-wish="<?= (int)$p['id'] ?>"><i class="bi bi-heart<?= $wish ? '-fill' : '' ?>"></i> Wishlist</button></div>
       <hr><div class="row small g-2 text-muted"><div class="col-6"><i class="bi bi-truck text-primary"></i> Delivery from <?= e(money(shipping_fee('inside'))) ?></div><div class="col-6"><i class="bi bi-arrow-repeat text-primary"></i> 7-day easy returns</div><div class="col-6"><i class="bi bi-shield-check text-primary"></i> Secure payment</div><div class="col-6"><i class="bi bi-upc text-primary"></i> SKU: <?= e($p['sku'] ?: '—') ?></div></div>
     </div></div></div>
   <div class="box mt-3"><h5>Description</h5><div><?= $p['description'] ? $p['description'] : '<p class="text-muted">No description provided.</p>' ?></div></div>

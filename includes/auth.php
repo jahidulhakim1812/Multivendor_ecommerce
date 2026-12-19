@@ -1,8 +1,9 @@
 <?php
 function login_session(string $role, int $userId): void {
     $keep = $_SESSION['uid'] ?? [];
-    $cart = $_SESSION['cart'] ?? null; $cmp = $_SESSION['compare'] ?? null;
+    $cart = $_SESSION['cart'] ?? null;
     session_regenerate_id(true);
+    unset($_SESSION['password_reset_user'], $_SESSION['password_reset_role'], $_SESSION['password_reset_next']);
     $keep[$role] = $userId; $_SESSION['uid'] = $keep;
 }
 function current_user(string $role): ?array {
@@ -57,11 +58,25 @@ function attempt_login(string $role, string $email, string $pass): array {
         if (!$v || $v['status'] !== 'active') return [false, 'Your store is suspended. Please contact the marketplace admin.'];
     }
     q('DELETE FROM login_attempts WHERE ident = ?', [$email]);
+    if (!empty($u['password_reset_required'])) {
+        unset($_SESSION['uid']);
+        session_regenerate_id(true);
+        $_SESSION['password_reset_user'] = (int)$u['id'];
+        $_SESSION['password_reset_role'] = $role;
+        return [true, ''];
+    }
     if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) update('users', ['password_hash' => password_hash($pass, PASSWORD_DEFAULT)], 'id = ?', [$u['id']]);
     update('users', ['last_login' => now()], 'id = ?', [$u['id']]);
     login_session($role, (int)$u['id']);
     log_activity('login', ucfirst($role) . ' signed in', (int)$u['id'], $role);
     return [true, ''];
+}
+function attempt_login_any_role(string $email, string $pass): array {
+    $email = strtolower(trim($email));
+    $user = one('SELECT role FROM users WHERE email = ?', [$email]);
+    $role = $user['role'] ?? 'customer';
+    [$ok, $message] = attempt_login($role, $email, $pass);
+    return [$ok, $message, $role];
 }
 function create_token(int $userId, string $purpose = 'reset', int $hours = 2): string {
     q("UPDATE password_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL", [$userId]);

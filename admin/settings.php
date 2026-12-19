@@ -35,15 +35,6 @@ if (is_post()) {
     } elseif ($act === 'testmail') {
         $ok = send_mail($admin['email'], 'Test email from ' . site_name(), email_html('It works!', '<p>This is a test message. Your email settings can deliver mail.</p>'));
         $ok ? flash('success', 'Test email sent to ' . e($admin['email']) . '.') : flash('error', 'Could not send. See the <a href="' . url('admin/emails.php') . '">email log</a> for the exact error.');
-    } elseif ($act === 'password') {
-        if (!password_verify($_POST['current'] ?? '', $admin['password_hash'])) flash('error', 'Current password is incorrect.');
-        elseif ($e = strong_password($_POST['new'] ?? '')) flash('error', e($e));
-        else { update('users', ['password_hash' => password_hash($_POST['new'], PASSWORD_DEFAULT)], 'id = ?', [$admin['id']]); flash('success', 'Admin password changed.'); }
-    } elseif ($act === 'profile') {
-        $em = strtolower(trim($_POST['email'] ?? '')); $nm = trim($_POST['name'] ?? '');
-        if ($nm === '' || !valid_email($em)) flash('error', 'Enter a name and valid email.');
-        elseif (val('SELECT id FROM users WHERE email = ? AND id <> ?', [$em, $admin['id']])) flash('error', 'That email is used by another account.');
-        else { update('users', ['name' => $nm, 'email' => $em], 'id = ?', [$admin['id']]); flash('success', 'Profile updated.'); }
     }
     redirect('admin/settings.php');
 }
@@ -79,7 +70,5 @@ panel_header('admin', 'Settings', 'settings');
   <label class="form-label">Encryption</label><select class="form-select" name="smtp_encryption"><?php foreach (['tls' => 'TLS (587)', 'ssl' => 'SSL (465)', 'none' => 'None'] as $k => $l): ?><option value="<?= $k ?>" <?= setting('smtp_encryption', 'tls') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
  <div class="card-box mb-3"><h5>Social links</h5><?php foreach (['facebook', 'youtube', 'instagram', 'tiktok'] as $s): ?><div class="input-group mb-2"><span class="input-group-text"><i class="bi bi-<?= $s ?>"></i></span><input class="form-control" name="social_<?= $s ?>" value="<?= $S('social_' . $s) ?>" placeholder="https://"></div><?php endforeach; ?></div>
 </div></div><button class="btn btn-primary px-4 mb-4">Save all settings</button></form>
-<div class="row g-3"><div class="col-lg-4"><div class="card-box"><h5>Send a test email</h5><p class="small text-muted">Sends to <?= e($admin['email']) ?> using the settings above (save first).</p><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="testmail"><button class="btn btn-outline-primary">Send test email</button></form></div></div>
-<div class="col-lg-4"><div class="card-box"><h5>My admin profile</h5><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="profile"><input class="form-control mb-2" name="name" value="<?= e($admin['name']) ?>" required><input type="email" class="form-control mb-3" name="email" value="<?= e($admin['email']) ?>" required><button class="btn btn-outline-primary">Update profile</button></form></div></div>
-<div class="col-lg-4"><div class="card-box"><h5>Change admin password</h5><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="password"><input type="password" class="form-control mb-2" name="current" placeholder="Current password" required><input type="password" class="form-control mb-3" name="new" placeholder="New password" minlength="8" required><button class="btn btn-outline-primary">Change password</button></form></div></div></div>
+<div class="row g-3"><div class="col-lg-4"><div class="card-box"><h5>Send a test email</h5><p class="small text-muted">Sends to <?= e($admin['email']) ?> using the settings above (save first).</p><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="testmail"><button class="btn btn-outline-primary">Send test email</button></form></div></div></div>
 <?php panel_footer();

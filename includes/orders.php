@@ -145,9 +145,8 @@ function refresh_order_status(int $oid): void {
     elseif (array_intersect($live, ['shipped', 'delivered'])) $status = 'shipped';
     elseif (array_intersect($live, ['confirmed', 'processing'])) $status = 'processing';
     else $status = 'pending';
-    $o = one('SELECT payment_method, payment_status, status FROM orders WHERE id = ?', [$oid]);
+    $o = one('SELECT status FROM orders WHERE id = ?', [$oid]);
     $upd = ['status' => $status];
-    if ($status === 'completed' && $o['payment_method'] === 'cod' && $o['payment_status'] === 'unpaid') $upd['payment_status'] = 'paid';
     update('orders', $upd, 'id = ?', [$oid]);
     if ($o['status'] !== $status && $status !== 'pending') {
         $ord = one('SELECT order_no, email, name FROM orders WHERE id = ?', [$oid]);

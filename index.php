@@ -20,8 +20,6 @@ function hero_art(array $b): string {
     foreach ($icons as $ic) $h .= '<i class="bi ' . e(icon_ok($ic, 'bi-bag')) . '"></i>';
     return $h . '</div></div>';
 }
-function link_of(?string $l): string { $l = (string)$l; return preg_match('#^(https?:)?//#', $l) ? $l : url($l ?: 'shop.php'); }
-
 store_header('', 'home');
 ?>
 <div class="hero-wrap">
@@ -31,19 +29,13 @@ store_header('', 'home');
         <?php if (count($heroes) > 1): ?><div class="carousel-indicators"><?php foreach ($heroes as $i => $b): ?><button type="button" data-bs-target="#heroCar" data-bs-slide-to="<?= $i ?>" class="<?= $i ? '' : 'active' ?>" aria-label="Slide <?= $i + 1 ?>"></button><?php endforeach; ?></div><?php endif; ?>
         <div class="carousel-inner">
           <?php foreach ($heroes as $i => $b): ?>
-          <div class="carousel-item <?= $i ? '' : 'active' ?>"><div class="slide <?= $b['dark_text'] ? 'dark' : '' ?>" style="background:linear-gradient(120deg,<?= e(hex_ok($b['bg_from'])) ?>,<?= e(hex_ok($b['bg_to'])) ?>)">
-            <div class="txt">
-              <h2><?= e($b['title']) ?><?php if ($b['highlight']): ?><em><?= e($b['highlight']) ?></em><?php endif; ?></h2>
-              <?php if ($b['subtitle']): ?><p class="sub"><?= e($b['subtitle']) ?></p><?php endif; ?>
-              <?php if ($b['chips']): ?><div class="chips"><?php foreach (array_filter(array_map('trim', explode(',', $b['chips']))) as $c): ?><span><i class="bi bi-check-circle"></i> <?= e($c) ?></span><?php endforeach; ?></div><?php endif; ?>
-              <?php if ($b['button_text']): ?><a href="<?= e(link_of($b['link'])) ?>" class="btn btn-accent px-4 py-2"><?= e($b['button_text']) ?> <i class="bi bi-arrow-right ms-1"></i></a><?php endif; ?>
-            </div><?= hero_art($b) ?></div></div>
+          <div class="carousel-item <?= $i ? '' : 'active' ?>"><div class="slide <?= $b['dark_text'] ? 'dark' : '' ?> <?= $b['image'] ? 'image-slide' : '' ?>" style="background:linear-gradient(120deg,<?= e(hex_ok($b['bg_from'])) ?>,<?= e(hex_ok($b['bg_to'])) ?>)"><?= hero_art($b) ?></div></div>
           <?php endforeach; ?>
         </div>
         <?php if (count($heroes) > 1): ?><button class="carousel-control-prev" type="button" data-bs-target="#heroCar" data-bs-slide="prev" aria-label="Previous"><span class="carousel-control-prev-icon"></span></button>
         <button class="carousel-control-next" type="button" data-bs-target="#heroCar" data-bs-slide="next" aria-label="Next"><span class="carousel-control-next-icon"></span></button><?php endif; ?>
       </div>
-      <?php else: ?><div class="slide" style="background:linear-gradient(120deg,#2563eb,#1d4ed8)"><div class="txt"><h2>Welcome to <?= e(site_name()) ?></h2></div></div><?php endif; ?>
+      <?php else: ?><div class="slide" style="background:linear-gradient(120deg,#2563eb,#1d4ed8)"></div><?php endif; ?>
     </div>
 </div>
 

@@ -2,15 +2,54 @@
 require dirname(__DIR__) . '/includes/bootstrap.php';
 $admin = require_role('admin');
 if (is_post()) {
-    $p = one("SELECT p.*, u.email, u.name FROM payouts p JOIN vendors v ON v.id = p.vendor_id JOIN users u ON u.id = v.user_id WHERE p.id = ? AND p.status = 'requested'", [(int)($_POST['id'] ?? 0)]);
-    if (!$p) flash('error', 'This request was already processed.');
-    elseif (($_POST['action'] ?? '') === 'pay') {
-        update('payouts', ['status' => 'paid', 'transaction_ref' => trim($_POST['ref'] ?? '') ?: null, 'admin_note' => trim($_POST['note'] ?? '') ?: null, 'processed_at' => now()], 'id = ?', [$p['id']]);
-        send_mail($p['email'], 'Payout of ' . money($p['amount']) . ' sent', email_html('Payout sent', '<p>Hi ' . e($p['name']) . ', we sent <b>' . e(money($p['amount'])) . '</b> to your ' . e($p['method']) . ' account <b>' . e($p['account']) . '</b>.' . ($_POST['ref'] ? '<br>Transaction reference: <b>' . e($_POST['ref']) . '</b>' : '') . '</p>'));
+    $action = $_POST['action'] ?? '';
+    $id = (int)($_POST['id'] ?? 0);
+    if (!in_array($action, ['pay', 'reject'], true)) {
+        flash('error', 'Choose a valid payout action.');
+        redirect('admin/payouts.php');
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $vendorId = val('SELECT vendor_id FROM payouts WHERE id = ?', [$id]);
+        if (!$vendorId) {
+            $pdo->rollBack();
+            flash('error', 'This payout request no longer exists.');
+            redirect('admin/payouts.php');
+        }
+        if (!one('SELECT id FROM vendors WHERE id = ? FOR UPDATE', [(int)$vendorId])) {
+            $pdo->rollBack();
+            flash('error', 'The vendor account for this payout no longer exists.');
+            redirect('admin/payouts.php');
+        }
+        $p = one("SELECT p.*, u.email, u.name FROM payouts p JOIN vendors v ON v.id = p.vendor_id JOIN users u ON u.id = v.user_id WHERE p.id = ? AND p.status = 'requested' FOR UPDATE", [$id]);
+        if (!$p) {
+            $pdo->rollBack();
+            flash('error', 'This request was already processed.');
+            redirect('admin/payouts.php');
+        }
+        $noteValue = $_POST['note'] ?? '';
+        $note = is_string($noteValue) ? trim($noteValue) : '';
+        if ($action === 'pay') {
+            $refValue = $_POST['ref'] ?? '';
+            $ref = is_string($refValue) ? trim($refValue) : '';
+            $updated = update('payouts', ['status' => 'paid', 'transaction_ref' => $ref ?: null, 'admin_note' => $note ?: null, 'processed_at' => now()], 'id = ? AND status = ?', [$p['id'], 'requested']);
+        } else {
+            $updated = update('payouts', ['status' => 'rejected', 'admin_note' => $note ?: null, 'processed_at' => now()], 'id = ? AND status = ?', [$p['id'], 'requested']);
+        }
+        if ($updated !== 1) throw new RuntimeException('The payout status could not be updated.');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    if ($action === 'pay') {
+        send_mail($p['email'], 'Payout of ' . money($p['amount']) . ' sent', email_html('Payout sent', '<p>Hi ' . e($p['name']) . ', we sent <b>' . e(money($p['amount'])) . '</b> to your ' . e($p['method']) . ' account <b>' . e($p['account']) . '</b>.' . ($ref ? '<br>Transaction reference: <b>' . e($ref) . '</b>' : '') . '</p>'));
         flash('success', 'Marked as paid and the vendor was notified.');
     } else {
-        update('payouts', ['status' => 'rejected', 'admin_note' => trim($_POST['note'] ?? '') ?: null, 'processed_at' => now()], 'id = ?', [$p['id']]);
-        send_mail($p['email'], 'Payout request declined', email_html('Payout request declined', '<p>Hi ' . e($p['name']) . ', your payout request of ' . e(money($p['amount'])) . ' was declined.' . (!empty($_POST['note']) ? '<br>Reason: ' . e($_POST['note']) : '') . '</p><p>The amount is back in your available balance.</p>'));
+        send_mail($p['email'], 'Payout request declined', email_html('Payout request declined', '<p>Hi ' . e($p['name']) . ', your payout request of ' . e(money($p['amount'])) . ' was declined.' . ($note !== '' ? '<br>Reason: ' . e($note) : '') . '</p><p>The amount is back in your available balance.</p>'));
         flash('success', 'Request rejected — the amount returns to the vendor balance.');
     }
     redirect('admin/payouts.php');

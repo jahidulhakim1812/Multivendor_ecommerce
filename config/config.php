@@ -5,7 +5,7 @@
  * (install/index.php) creates for you. You can also copy config.sample.php by hand.
  */
 define('ROOT', dirname(__DIR__));
-define('APP_NAME_DEFAULT', 'MimShop');
+define('APP_NAME_DEFAULT', 'Mim Shop');
 
 $__local = __DIR__ . '/config.local.php';
 define('INSTALLED', is_file($__local));

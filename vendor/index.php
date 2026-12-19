@@ -13,7 +13,7 @@ panel_header('vendor', 'Dashboard', 'index');
 <div class="row g-3 mb-3">
   <?= stat_card('Sales this month', money($pnl['gross']), 'bi-bag-check', 'purple', num($pnl['orders']) . ' delivered orders') ?>
   <?= stat_card('Net profit / loss (month)', '<span class="' . money_tone($pnl['net']) . '">' . money($pnl['net']) . '</span>', $pnl['net'] < 0 ? 'bi-graph-down-arrow' : 'bi-graph-up-arrow', $pnl['net'] < 0 ? 'red' : 'green', 'margin ' . $pnl['margin'] . '%') ?>
-  <?= stat_card('Available to withdraw', money($bal['available']), 'bi-wallet2', 'blue', 'in progress ' . money($pnl['pending'])) ?>
+  <?= stat_card('Available to withdraw', money($bal['available']), 'bi-wallet2', 'blue', 'delivered and payment verified') ?>
   <?= stat_card('New orders to confirm', num($counts['pending'] ?? 0), 'bi-bell', 'orange', num($counts['shipped'] ?? 0) . ' on the way') ?></div>
 <?php if (($prod['pending'] ?? 0) > 0): ?><div class="alert alert-info py-2"><i class="bi bi-hourglass-split"></i> <?= (int)$prod['pending'] ?> product(s) are waiting for admin approval.</div><?php endif; ?>
 <?php if (($prod['low'] ?? 0) > 0): ?><div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> <?= (int)$prod['low'] ?> active product(s) are running low on stock. <a href="<?= url('vendor/products.php?stock=low') ?>">Review</a></div><?php endif; ?>

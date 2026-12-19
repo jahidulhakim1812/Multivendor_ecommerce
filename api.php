@@ -41,12 +41,6 @@ switch ($a) {
         if (val('SELECT 1 FROM wishlists WHERE user_id = ? AND product_id = ?', [$u['id'], $id])) { q('DELETE FROM wishlists WHERE user_id = ? AND product_id = ?', [$u['id'], $id]); $on = false; }
         else { insert('wishlists', ['user_id' => $u['id'], 'product_id' => $id]); $on = true; }
         json_out(['ok' => true, 'on' => $on, 'message' => $on ? 'Added to wishlist.' : 'Removed from wishlist.', 'wish' => (int)val('SELECT COUNT(*) FROM wishlists WHERE user_id = ?', [$u['id']])]);
-    case 'compare_toggle':
-        $c = $_SESSION['compare'] ?? [];
-        if (in_array($id, $c)) { $c = array_values(array_diff($c, [$id])); $msg = 'Removed from compare.'; }
-        else { if (count($c) >= 4) json_out(['ok' => false, 'message' => 'You can compare up to 4 products.']); $c[] = $id; $msg = 'Added to compare.'; }
-        $_SESSION['compare'] = $c;
-        json_out(['ok' => true, 'message' => $msg, 'compare' => count($c)]);
     case 'subscribe':
         $em = strtolower(trim($_POST['email'] ?? ''));
         if (!valid_email($em)) json_out(['ok' => false, 'message' => 'Please enter a valid email address.']);

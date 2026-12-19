@@ -12,6 +12,8 @@ Requirements: PHP 7.4+ (8.x recommended) with `pdo_mysql`, `mbstring`, `fileinfo
 3. Fill the form (database is created for you; XAMPP default user `root`, empty password), choose the super admin e-mail/password, keep **Install demo data** ticked for a first look.
 4. Done. **Delete the `install/` folder** afterwards.
 
+For an existing installation, apply the SQL file in `database/migrations/20261219_add_user_profile_image.sql` once before using profile-photo uploads. Fresh installs apply it automatically.
+
 | Area | URL |
 |---|---|
 | Shop | `/` |
